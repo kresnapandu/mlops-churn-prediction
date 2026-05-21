@@ -1,0 +1,65 @@
+name: Auto-Retrain on Drift
+
+on:
+  repository_dispatch:
+    types: [drift-detected]
+
+concurrency:
+  group: retrain
+  cancel-in-progress: false
+
+jobs:
+  log-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log drift payload
+        run: |
+          echo "Drift event received"
+          echo "Drifted features:  ${{ toJson(github.event.client_payload.drifted_features) }}"
+          echo "Feature count:     ${{ github.event.client_payload.feature_count }}"
+
+  train:
+    needs: log-drift
+    uses: ./.github/workflows/train.yml
+    secrets: inherit
+
+  create-issue:
+    runs-on: ubuntu-latest
+    needs: train
+    if: always()
+    steps:
+      - name: Create GitHub issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const date = new Date().toISOString().split('T')[0];
+            const payload = context.payload.client_payload;
+            const driftedFeatures = payload.drifted_features ?? [];
+            const promoted = '${{ needs.train.outputs.promoted }}';
+
+            const featureList = driftedFeatures.length
+              ? driftedFeatures.map(f => `- \`${f}\``).join('\n')
+              : '_No feature list provided_';
+
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            const body = [
+              '## Drift Detection Summary',
+              '',
+              `**Date:** ${date}`,
+              `**Drifted features (${driftedFeatures.length}):**`,
+              featureList,
+              '',
+              '## Retrain Result',
+              `**Promoted to Staging:** ${promoted === 'true' ? '✅ Yes' : '❌ No'}`,
+              '',
+              `[View workflow run](${runUrl})`,
+            ].join('\n');
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `[AutoRetrain] Drift detected — ${date}`,
+              body,
+              labels: ['automated', 'model-drift'],
+            });

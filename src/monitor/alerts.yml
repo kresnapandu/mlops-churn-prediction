@@ -1,0 +1,44 @@
+groups:
+  - name: mlops
+    rules:
+      - alert: ModelDriftDetected
+        expr: model_drift_score > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Feature drift detected above KS threshold."
+          description: >
+            The model_drift_score metric has exceeded 0.05 for more than 5 minutes,
+            indicating statistically significant distribution shift in at least one
+            input feature compared to the reference dataset.
+          runbook: "https://wiki.example.com/runbooks/model-drift"
+
+      - alert: HighPredictLatency
+        expr: histogram_quantile(0.99, rate(predict_duration_seconds_bucket[5m])) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P99 prediction latency has exceeded 500 ms."
+          description: >
+            The 99th-percentile prediction latency is above 0.5 seconds over the
+            last 5-minute window. This may indicate model bloat, resource pressure,
+            or an upstream bottleneck in the feature pipeline.
+          runbook: "https://wiki.example.com/runbooks/high-latency"
+
+      - alert: HighErrorRate
+        expr: >
+          rate(predict_errors_total[5m])
+          /
+          rate(predict_requests_total[5m]) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 5 % of prediction requests are failing."
+          description: >
+            The ratio of predict_errors_total to predict_requests_total (5-minute rate)
+            has exceeded 5 % for at least 1 minute. Investigate the API logs for
+            exception tracebacks and check whether the loaded model artifact is intact.
+          runbook: "https://wiki.example.com/runbooks/high-error-rate"

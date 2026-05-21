@@ -1,0 +1,74 @@
+name: Train
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    outputs:
+      promoted: ${{ steps.evaluate.outputs.promoted }}
+
+    env:
+      MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+      DVC_REMOTE_URL: ${{ secrets.DVC_REMOTE_URL }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ hashFiles('requirements.txt') }}
+          restore-keys: pip-
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: DVC pull
+        run: dvc pull
+
+      - name: DVC repro
+        run: dvc repro
+
+      - name: Get latest MLflow run ID
+        id: get_run_id
+        run: |
+          RUN_ID=$(python - <<'EOF'
+          import mlflow, os
+          mlflow.set_tracking_uri(os.environ["MLFLOW_TRACKING_URI"])
+          client = mlflow.tracking.MlflowClient()
+          runs = client.search_runs(
+              experiment_ids=[
+                  client.get_experiment_by_name("mlops-platform").experiment_id
+              ],
+              order_by=["attributes.start_time DESC"],
+              max_results=1,
+          )
+          print(runs[0].info.run_id)
+          EOF
+          )
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Evaluate and promote
+        id: evaluate
+        run: |
+          if python src/train/evaluate.py "${{ steps.get_run_id.outputs.run_id }}"; then
+            echo "promoted=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "promoted=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: DVC push
+        run: dvc push

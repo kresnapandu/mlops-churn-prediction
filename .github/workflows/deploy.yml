@@ -1,0 +1,62 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      model_version:
+        type: string
+        required: true
+      environment:
+        type: string
+        default: staging
+  workflow_dispatch:
+    inputs:
+      model_version:
+        description: Model version to deploy
+        type: string
+        required: true
+      environment:
+        description: Target environment
+        type: string
+        default: staging
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        run: docker build -t mlops-api:${{ inputs.model_version }} .
+
+      - name: Push image to registry
+        run: echo "Pushing image mlops-api:${{ inputs.model_version }} to registry"
+
+      - name: Deploy to environment
+        run: echo "Deploying ${{ inputs.model_version }} to ${{ inputs.environment }}"
+
+      - name: Wait for service health
+        run: |
+          curl \
+            --retry 5 \
+            --retry-delay 3 \
+            --retry-connrefused \
+            --fail \
+            http://localhost:8000/health
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: pip install requests
+
+      - name: Run smoke tests
+        run: python tests/smoke_test.py --endpoint http://localhost:8000

@@ -1,0 +1,13 @@
+CLAUDE.md
+.agent-context.md
+.claude/
+.env
+*.pyc
+__pycache__/
+mlflow.db
+mlruns/
+data/raw/*.csv
+data/raw/*.zip
+*.pkl
+.dvc/tmp
+.dvc/cache

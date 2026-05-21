@@ -1,0 +1,41 @@
+stages:
+  ingest:
+    cmd: python src/data/ingest.py
+    deps:
+      - src/data/ingest.py
+      - params.yaml
+    params:
+      - params.yaml:
+    outs:
+      - data/raw/dataset.parquet
+
+  featurize:
+    cmd: python src/data/features.py
+    deps:
+      - data/raw/dataset.parquet
+      - src/data/features.py
+      - params.yaml
+    params:
+      - params.yaml:
+    outs:
+      - data/processed/features.parquet
+      - models/feature_pipeline.pkl
+
+  train:
+    cmd: python src/train/train.py
+    deps:
+      - data/processed/features.parquet
+      - src/train/train.py
+      - params.yaml
+    params:
+      - params.yaml:
+    metrics:
+      - metrics.json:
+          cache: false
+
+  evaluate:
+    cmd: python src/train/evaluate.py
+    deps:
+      - src/train/evaluate.py
+    params:
+      - params.yaml:

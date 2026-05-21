@@ -1,0 +1,37 @@
+model:
+  algorithm: xgboost
+  n_estimators: 300
+  max_depth: 6
+  learning_rate: 0.05
+  subsample: 0.8
+  colsample_bytree: 0.8
+  scale_pos_weight: 1.5  # handles class imbalance: neg/pos ratio
+  eval_metric: auc
+  random_state: 42
+
+data:
+  test_size: 0.2
+  val_size: 0.1
+  target_column: label
+  churn_threshold_days: 90
+  feature_cols:
+    - total_orders
+    - total_spend
+    - avg_review_score
+    - avg_delivery_delay_days
+    - unique_categories
+    - cancel_rate
+
+drift:
+  ks_threshold: 0.05
+  check_every_n_requests: 500
+
+quality_gate:
+  primary_metric: val_roc_auc
+  min_val_roc_auc: 0.82
+  min_improvement: 0.01
+  min_f1: 0.85  # kept for backward compat with evaluate.py
+
+mlflow:
+  experiment_name: mlops-platform
+  tracking_uri: "sqlite:///mlflow.db"
